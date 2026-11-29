@@ -1,0 +1,31 @@
+﻿# Google credentials and secrets
+config/service_account.json
+service_account.json
+.env
+.env.*
+.streamlit/secrets.toml
+
+# Python virtual environments
+.ecook/
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local outputs
+outputs/
+data/raw/
+data/processed/
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# IDE settings
+.vscode/
+.idea/
