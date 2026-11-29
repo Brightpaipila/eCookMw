@@ -1,3 +1,4 @@
+
 streamlit
 pandas
 numpy
@@ -9,3 +10,9 @@ requests
 gspread
 oauth2client
 fpdf2
+
+
+google-api-python-client
+google-auth
+google-auth-httplib2
+google-auth-oauthlib
