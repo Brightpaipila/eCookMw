@@ -400,11 +400,6 @@ if file_bytes is not None:
                 == "Approved - Pending Sale"
             ).sum()
 
-            date_review = (
-                df["Sales Status"]
-                == "Date Needs Review"
-            ).sum()
-
             conversion = (
                 sold / total_records * 100
                 if total_records > 0 else 0
@@ -434,12 +429,6 @@ if file_bytes is not None:
                 f"{conversion:.2f}%"
             )
 
-            if date_review:
-
-                st.warning(
-                    f"{date_review:,} records have invalid handover dates."
-                )
-
             # ====================================================
             # COMPANY BENCHMARKING
             # ====================================================
@@ -468,12 +457,6 @@ if file_bytes is not None:
                         ).sum()
                     ),
 
-                    Date_Review=(
-                        "Sales Status",
-                        lambda x: (
-                            x == "Date Needs Review"
-                        ).sum()
-                    )
                 )
                 .reset_index()
             )
@@ -813,7 +796,7 @@ if file_bytes is not None:
                 )
                 with company_filter_col:
                     selected_agent_companies = st.multiselect(
-                        "Companies / bodies",
+                        "Companies",
                         available_companies,
                         default=available_companies,
                         key="agent_performance_companies",
@@ -893,7 +876,7 @@ if file_bytes is not None:
                         metric_cols[0].metric("Units sold", f"{total_sold:,}")
                         metric_cols[1].metric("Active agents", f"{active_agents:,}")
                         metric_cols[2].metric(
-                            "Companies / bodies", f"{represented_companies:,}"
+                            "Companies", f"{represented_companies:,}"
                         )
 
                         st.markdown("**Daily sales by agent and company**")
@@ -911,7 +894,7 @@ if file_bytes is not None:
                             },
                         )
 
-                        st.markdown("**Agent totals by company / body**")
+                        st.markdown("**Agent totals**")
                         st.dataframe(
                             agent_totals,
                             width="stretch",
@@ -921,6 +904,21 @@ if file_bytes is not None:
                                     "Units sold", format="%d"
                                 ),
                             },
+                        )
+
+                        st.markdown("**Units sold by agent**")
+                        agent_chart_data = agent_totals.assign(
+                            Agent_and_company=(
+                                agent_totals["Agent/DSA"]
+                                + " | "
+                                + agent_totals["LMD/Dealer"]
+                            )
+                        )
+                        st.bar_chart(
+                            agent_chart_data.set_index("Agent_and_company")[
+                                "Units Sold"
+                            ],
+                            horizontal=True,
                         )
 
                         chart_data = daily_agent_sales.assign(
@@ -936,6 +934,124 @@ if file_bytes is not None:
                         )
                         st.markdown("**Daily sales trend**")
                         st.line_chart(chart_data)
+
+                st.divider()
+                st.markdown("### Monthly sales explorer")
+                st.caption(
+                    "Choose a month and year to preview sales and download "
+                    "the matching records."
+                )
+
+                month_source = sold_agent_data.copy()
+                month_source["Sale Month"] = month_source[
+                    "Handover Date"
+                ].dt.month
+                month_source["Sale Year"] = month_source[
+                    "Handover Date"
+                ].dt.year
+                years = sorted(
+                    month_source["Sale Year"].dropna().astype(int).unique()
+                )
+                month_names = {
+                    month: pd.Timestamp(2000, month, 1).strftime("%B")
+                    for month in range(1, 13)
+                }
+                month_options = sorted(
+                    month_source["Sale Month"].dropna().astype(int).unique()
+                )
+
+                if years and month_options:
+                    year_col, month_col = st.columns(2)
+                    with year_col:
+                        selected_year = st.selectbox(
+                            "Year",
+                            years,
+                            index=len(years) - 1,
+                            key="agent_month_year",
+                        )
+                    with month_col:
+                        selected_month = st.selectbox(
+                            "Month",
+                            month_options,
+                            format_func=lambda value: month_names[value],
+                            key="agent_month_choice",
+                        )
+
+                    monthly_sales = month_source.loc[
+                        month_source["Sale Year"].eq(selected_year)
+                        & month_source["Sale Month"].eq(selected_month)
+                    ].copy()
+
+                    if monthly_sales.empty:
+                        st.info("No sales were recorded for that month.")
+                    else:
+                        monthly_agent_counts = (
+                            monthly_sales.groupby(
+                                ["LMD/Dealer", "Agent/DSA"], dropna=False
+                            )
+                            .size()
+                            .reset_index(name="Sales")
+                            .sort_values("Sales", ascending=False)
+                        )
+                        total_month_sales = len(monthly_sales)
+                        st.metric(
+                            f"Sales in {month_names[selected_month]} {selected_year}",
+                            f"{total_month_sales:,}",
+                        )
+                        st.bar_chart(
+                            monthly_agent_counts.assign(
+                                Agent_and_company=(
+                                    monthly_agent_counts["Agent/DSA"]
+                                    + " | "
+                                    + monthly_agent_counts["LMD/Dealer"]
+                                )
+                            ).set_index("Agent_and_company")["Sales"],
+                            horizontal=True,
+                        )
+
+                        preview_columns = [
+                            column
+                            for column in [
+                                "Record_ID",
+                                "Name",
+                                "LMD/Dealer",
+                                "Agent/DSA",
+                                "eCook ID",
+                                "Handover Date",
+                            ]
+                            if column in monthly_sales.columns
+                        ]
+                        st.markdown("**Monthly sales records**")
+                        st.dataframe(
+                            monthly_sales[preview_columns],
+                            width="stretch",
+                            hide_index=True,
+                        )
+
+                        monthly_export = io.BytesIO()
+                        with pd.ExcelWriter(
+                            monthly_export, engine="openpyxl"
+                        ) as writer:
+                            monthly_sales[preview_columns].to_excel(
+                                writer,
+                                sheet_name="Monthly Sales",
+                                index=False,
+                            )
+                            monthly_agent_counts.to_excel(
+                                writer,
+                                sheet_name="Agent Totals",
+                                index=False,
+                            )
+                        st.download_button(
+                            "Download monthly sales report",
+                            data=monthly_export.getvalue(),
+                            file_name=(
+                                f"sales_{selected_year}_"
+                                f"{selected_month:02d}.xlsx"
+                            ),
+                            mime=EXCEL_MIME,
+                            key="download_agent_month_report",
+                        )
 
     except Exception as error:
 
