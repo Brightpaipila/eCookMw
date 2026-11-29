@@ -16,11 +16,11 @@ st.set_page_config(
 # HEADER
 # --------------------------------------------------
 
-st.title("RECAPO Sales Intelligence Platform")
+st.title("eCOOK INDUCTION SALES")
 
 st.markdown(
     """
-    Welcome to the RECAPO Sales Intelligence Platform.
+    Welcome to the eCOOK INDUCTION SALES Platform.
 
     A centralised platform for sales analytics,
     company benchmarking and data quality monitoring.
