@@ -13,15 +13,16 @@ from src.drive_connector import get_drive_service
 # ============================================================
 
 st.set_page_config(
-    page_title="RECAPO Sales Intelligence Platform",
-    page_icon="📊",
+    page_title="eCOOK INDUCTION SALES",
+    page_icon= "icons\ecook.jpg",
     layout="wide"
+
 )
 
-st.title("📊 RECAPO Sales Intelligence Platform")
+st.title("eCOOK INDUCTION SALES")
 
 st.markdown("""
-Welcome to the RECAPO Sales Intelligence Platform.
+Welcome to the eCOOK INDUCTION SALES Platform.
 
 A centralised platform for sales analytics, company benchmarking
 and data quality monitoring.
@@ -775,7 +776,7 @@ if file_bytes is not None:
             st.download_button(
                 "📥 Download Excel Report",
                 data=export_buffer.getvalue(),
-                file_name="RECAPO_Sales_Analytics.xlsx",
+                file_name="eCOOK_Sales_Analytics.xlsx",
                 mime=EXCEL_MIME
             )
 

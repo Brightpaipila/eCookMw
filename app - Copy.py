@@ -7,8 +7,8 @@ import pandas as pd
 # --------------------------------------------------
 
 st.set_page_config(
-    page_title="RECAPO Sales Intelligence Platform",
-    page_icon="📊",
+    page_title="eCOOK INDUCTION SALES",
+    page_icon= "icons\ecook.jpg",
     layout="wide"
 )
 
