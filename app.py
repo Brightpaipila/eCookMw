@@ -914,8 +914,12 @@ if file_bytes is not None:
                                 + agent_totals["LMD/Dealer"]
                             )
                         )
+                        top_agent_chart = agent_chart_data.head(10).sort_values(
+                            "Units Sold", ascending=True
+                        )
+                        st.caption("Top 10 agents for the selected companies")
                         st.bar_chart(
-                            agent_chart_data.set_index("Agent_and_company")[
+                            top_agent_chart.set_index("Agent_and_company")[
                                 "Units Sold"
                             ],
                             horizontal=True,
@@ -961,7 +965,16 @@ if file_bytes is not None:
                 )
 
                 if years and month_options:
-                    year_col, month_col = st.columns(2)
+                    month_company_options = sorted(
+                        month_source["LMD/Dealer"].dropna().unique().tolist()
+                    )
+                    company_col, year_col, month_col = st.columns(3)
+                    with company_col:
+                        selected_month_company = st.selectbox(
+                            "Company / body",
+                            ["All companies", *month_company_options],
+                            key="agent_month_company",
+                        )
                     with year_col:
                         selected_year = st.selectbox(
                             "Year",
@@ -981,6 +994,12 @@ if file_bytes is not None:
                         month_source["Sale Year"].eq(selected_year)
                         & month_source["Sale Month"].eq(selected_month)
                     ].copy()
+                    if selected_month_company != "All companies":
+                        monthly_sales = monthly_sales.loc[
+                            monthly_sales["LMD/Dealer"].eq(
+                                selected_month_company
+                            )
+                        ]
 
                     if monthly_sales.empty:
                         st.info("No sales were recorded for that month.")
