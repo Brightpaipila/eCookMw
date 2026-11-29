@@ -3,9 +3,9 @@ import io
 import streamlit as st
 import pandas as pd
 
-from google.oauth2 import service_account
-from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
+from config.settings import DRIVE_FOLDER_ID
+from src.drive_connector import get_drive_service
 
 
 # ============================================================
@@ -62,23 +62,7 @@ SCOPES = [
 
 @st.cache_resource
 def connect_google_drive():
-
-    credentials = (
-        service_account.Credentials
-        .from_service_account_info(
-            dict(st.secrets["gcp_service_account"]),
-            scopes=SCOPES
-        )
-    )
-
-    service = build(
-        "drive",
-        "v3",
-        credentials=credentials,
-        cache_discovery=False
-    )
-
-    return service
+    return get_drive_service()
 
 
 # ============================================================
@@ -277,92 +261,80 @@ if source == "Google Drive":
 
     try:
 
-        if (
-            "gcp_service_account" not in st.secrets
-            or "google_drive" not in st.secrets
-        ):
+        service = connect_google_drive()
 
-            st.error(
-                "Google Drive credentials are not configured."
+        folder_id = DRIVE_FOLDER_ID
+        try:
+            folder_id = st.secrets["google_drive"]["folder_id"]
+        except (KeyError, TypeError):
+            pass
+
+        if st.button("🔄 Refresh Google Drive"):
+
+            st.cache_data.clear()
+
+            st.session_state.pop(
+                "loaded_drive_data", None
+            )
+
+            st.session_state.pop(
+                "loaded_drive_name", None
+            )
+
+            st.rerun()
+
+        drive_files = get_drive_files(service, folder_id)
+
+        if drive_files:
+
+            st.success(
+                f"{len(drive_files)} files found in Google Drive."
+            )
+
+            selected_file = st.selectbox(
+                "Select your sales dataset",
+                drive_files,
+                format_func=lambda f: (
+                    f"{f['name']} | "
+                    f"{f.get('modifiedTime', '')[:10]}"
+                )
+            )
+
+            if st.button(
+                "Load Sales Dataset",
+                type="primary"
+            ):
+
+                with st.spinner(
+                    "Loading data from Google Drive..."
+                ):
+
+                    downloaded = download_drive_file(
+                        service,
+                        selected_file
+                    )
+
+                    st.session_state[
+                        "loaded_drive_data"
+                    ] = downloaded
+
+                    st.session_state[
+                        "loaded_drive_name"
+                    ] = selected_file["name"]
+
+            file_bytes = st.session_state.get(
+                "loaded_drive_data"
+            )
+
+            file_name = st.session_state.get(
+                "loaded_drive_name"
             )
 
         else:
 
-            service = connect_google_drive()
-
-            folder_id = st.secrets[
-                "google_drive"
-            ]["folder_id"]
-
-            if st.button("🔄 Refresh Google Drive"):
-
-                st.cache_data.clear()
-
-                st.session_state.pop(
-                    "loaded_drive_data", None
-                )
-
-                st.session_state.pop(
-                    "loaded_drive_name", None
-                )
-
-                st.rerun()
-
-            drive_files = get_drive_files(
-                service,
-                folder_id
+            st.warning(
+                "No supported Excel or Google Sheets files found."
             )
-
-            if drive_files:
-
-                st.success(
-                    f"{len(drive_files)} files found in Google Drive."
-                )
-
-                selected_file = st.selectbox(
-                    "Select your sales dataset",
-                    drive_files,
-                    format_func=lambda f: (
-                        f"{f['name']} | "
-                        f"{f.get('modifiedTime', '')[:10]}"
-                    )
-                )
-
-                if st.button(
-                    "Load Sales Dataset",
-                    type="primary"
-                ):
-
-                    with st.spinner(
-                        "Loading data from Google Drive..."
-                    ):
-
-                        downloaded = download_drive_file(
-                            service,
-                            selected_file
-                        )
-
-                        st.session_state[
-                            "loaded_drive_data"
-                        ] = downloaded
-
-                        st.session_state[
-                            "loaded_drive_name"
-                        ] = selected_file["name"]
-
-                file_bytes = st.session_state.get(
-                    "loaded_drive_data"
-                )
-
-                file_name = st.session_state.get(
-                    "loaded_drive_name"
-                )
-
-            else:
-
-                st.warning(
-                    "No supported Excel or Google Sheets files found."
-                )
 
     except Exception as error:
 
