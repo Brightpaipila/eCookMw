@@ -1,11 +1,180 @@
 
+import colorsys
 import io
 import streamlit as st
 import pandas as pd
+import altair as alt
 
 from googleapiclient.http import MediaIoBaseDownload
 from config.settings import DRIVE_FOLDER_ID
 from src.drive_connector import get_drive_service
+
+
+def render_labeled_bar_chart(
+    data,
+    category_column,
+    value_column,
+    horizontal=False,
+    is_percentage=False,
+    value_title=None,
+    category_color_map=None,
+):
+    chart_data = data[[category_column, value_column]].copy()
+    chart_data[value_column] = pd.to_numeric(
+        chart_data[value_column],
+        errors="coerce",
+    ).fillna(0)
+    chart_data["_Label"] = chart_data[value_column].map(
+        lambda value: (
+            f"{value:.1f}%"
+            if is_percentage
+            else f"{value:,.0f}"
+        )
+    )
+
+    category_colors = [
+        "#4C78A8",
+        "#F58518",
+        "#54A24B",
+        "#E45756",
+        "#72B7B2",
+        "#B279A2",
+        "#FF9DA6",
+        "#9D755D",
+        "#BAB0AC",
+        "#4E79A7",
+    ]
+    color_scale = (
+        alt.Scale(
+            domain=list(category_color_map),
+            range=list(category_color_map.values()),
+        )
+        if category_color_map
+        else alt.Scale(range=category_colors)
+    )
+    color = alt.Color(
+        f"{category_column}:N",
+        scale=color_scale,
+        legend=None,
+    )
+
+    if horizontal:
+        bar = alt.Chart(chart_data).mark_bar(
+            cornerRadiusTopRight=4,
+            cornerRadiusBottomRight=4,
+        ).encode(
+            x=alt.X(
+                f"{value_column}:Q",
+                title=value_title or value_column,
+            ),
+            y=alt.Y(
+                f"{category_column}:N",
+                sort=None,
+                title=None,
+            ),
+            color=color,
+            tooltip=[
+                alt.Tooltip(f"{category_column}:N"),
+                alt.Tooltip(
+                    f"{value_column}:Q",
+                    title=value_title or value_column,
+                    format=".1f" if is_percentage else ",",
+                ),
+            ],
+        )
+        labels = alt.Chart(chart_data).mark_text(
+            align="left",
+            baseline="middle",
+            dx=5,
+            fontSize=12,
+            fontWeight="bold",
+        ).encode(
+            x=alt.X(f"{value_column}:Q"),
+            y=alt.Y(f"{category_column}:N", sort=None),
+            text=alt.Text("_Label:N"),
+        )
+        height = max(300, len(chart_data) * 30)
+    else:
+        bar = alt.Chart(chart_data).mark_bar(
+            cornerRadiusTopLeft=4,
+            cornerRadiusTopRight=4,
+        ).encode(
+            x=alt.X(
+                f"{category_column}:N",
+                sort=None,
+                title=None,
+                axis=alt.Axis(labelAngle=-35),
+            ),
+            y=alt.Y(
+                f"{value_column}:Q",
+                title=value_title or value_column,
+            ),
+            color=color,
+            tooltip=[
+                alt.Tooltip(f"{category_column}:N"),
+                alt.Tooltip(
+                    f"{value_column}:Q",
+                    title=value_title or value_column,
+                    format=".1f" if is_percentage else ",",
+                ),
+            ],
+        )
+        labels = alt.Chart(chart_data).mark_text(
+            align="center",
+            baseline="bottom",
+            dy=-6,
+            fontSize=12,
+            fontWeight="bold",
+        ).encode(
+            x=alt.X(f"{category_column}:N", sort=None),
+            y=alt.Y(f"{value_column}:Q"),
+            text=alt.Text("_Label:N"),
+        )
+        height = 320
+
+    chart = (bar + labels).properties(height=height)
+    st.altair_chart(chart, width="stretch")
+
+
+def build_lmd_color_map(lmd_names):
+    palette = [
+        "#4E79A7",
+        "#E15759",
+        "#59A14F",
+        "#B07AA1",
+        "#F28E2B",
+        "#76B7B2",
+        "#9C755F",
+        "#FF9DA7",
+        "#79706E",
+        "#86BCB6",
+        "#D37295",
+        "#8CD17D",
+    ]
+    names = sorted({str(name) for name in lmd_names})
+    colors = {}
+
+    recapo_name = next(
+        (name for name in names if name.casefold() == "recapo"),
+        None,
+    )
+    if recapo_name is not None:
+        colors[recapo_name] = "#F2C744"
+
+    remaining_names = [name for name in names if name != recapo_name]
+    for index, name in enumerate(remaining_names):
+        if index < len(palette):
+            colors[name] = palette[index]
+        else:
+            hue = (index * 0.618033988749895) % 1
+            red, green, blue = colorsys.hls_to_rgb(hue, 0.52, 0.62)
+            colors[name] = "#{:02X}{:02X}{:02X}".format(
+                round(red * 255),
+                round(green * 255),
+                round(blue * 255),
+            )
+
+    return colors
 
 
 # ============================================================
@@ -14,7 +183,7 @@ from src.drive_connector import get_drive_service
 
 st.set_page_config(
     page_title="eCOOK INDUCTION SALES",
-    page_icon= "icons\ecook.jpg",
+    page_icon=r"icons\ecook.jpg",
     layout="wide"
 
 )
@@ -476,10 +645,13 @@ if file_bytes is not None:
                 "Sold",
                 ascending=False
             )
+            lmd_color_map = build_lmd_color_map(
+                company_summary["LMD/Dealer"]
+            )
 
             st.dataframe(
                 company_summary,
-                use_container_width=True,
+                width="stretch",
                 hide_index=True
             )
 
@@ -489,29 +661,88 @@ if file_bytes is not None:
 
                 st.markdown("**Sold Units by Company**")
 
-                st.bar_chart(
-                    company_summary.set_index(
-                        "LMD/Dealer"
-                    )["Sold"]
+                render_labeled_bar_chart(
+                    company_summary,
+                    "LMD/Dealer",
+                    "Sold",
+                    value_title="Sold Units",
+                    category_color_map=lmd_color_map,
                 )
 
             with chart2:
 
                 st.markdown("**Company Conversion Rates**")
 
-                st.bar_chart(
-                    company_summary.set_index(
-                        "LMD/Dealer"
-                    )["Conversion_Rate"]
+                render_labeled_bar_chart(
+                    company_summary,
+                    "LMD/Dealer",
+                    "Conversion_Rate",
+                    is_percentage=True,
+                    value_title="Conversion Rate",
+                    category_color_map=lmd_color_map,
                 )
 
-            # ====================================================
-            # AGENT PERFORMANCE
-            # ====================================================
+            lmd_record_summary = company_summary.sort_values(
+                "Total_Records",
+                ascending=False,
+            ).reset_index(drop=True)
+            if lmd_record_summary.empty:
+                leading_lmd = "—"
+                leading_lmd_records = 0
+                leading_lmd_share = 0
+            else:
+                leading_lmd = str(
+                    lmd_record_summary.iloc[0]["LMD/Dealer"]
+                )
+                leading_lmd_records = int(
+                    lmd_record_summary.iloc[0]["Total_Records"]
+                )
+                leading_lmd_share = (
+                    leading_lmd_records / total_records * 100
+                    if total_records
+                    else 0
+                )
 
-            st.divider()
+            with st.container(border=True):
+                st.subheader("Record Distribution by LMD")
+                st.caption(
+                    "Compare each LMD's share of the active dataset."
+                )
 
-            st.subheader("Agent Performance")
+                metric_cols = st.columns(3)
+                metric_cols[0].metric(
+                    "LMDs represented",
+                    f"{lmd_record_summary['LMD/Dealer'].nunique():,}",
+                    border=True,
+                )
+                metric_cols[1].metric(
+                    "Leading LMD",
+                    leading_lmd,
+                    f"{leading_lmd_share:.1f}% of records",
+                    border=True,
+                )
+                metric_cols[2].metric(
+                    "Records at leading LMD",
+                    f"{leading_lmd_records:,}",
+                    border=True,
+                )
+
+                if lmd_record_summary.empty:
+                    st.info("No LMD record totals are available to chart.")
+                else:
+                    render_labeled_bar_chart(
+                        lmd_record_summary,
+                        "LMD/Dealer",
+                        "Total_Records",
+                        horizontal=True,
+                        value_title="Total Records",
+                        category_color_map=lmd_color_map,
+                    )
+
+                    st.caption(
+                        f"{leading_lmd} has the most records "
+                        f"({leading_lmd_share:.1f}% of the dataset)."
+                    )
 
             agent_summary = (
                 df.groupby(
@@ -545,12 +776,6 @@ if file_bytes is not None:
             agent_summary = agent_summary.sort_values(
                 "Sold",
                 ascending=False
-            )
-
-            st.dataframe(
-                agent_summary,
-                use_container_width=True,
-                hide_index=True
             )
 
             # ====================================================
@@ -615,6 +840,33 @@ if file_bytes is not None:
                 "Missing Agents",
                 f"{missing_agents:,}"
             )
+
+            duplicate_ecook_rows = df.loc[
+                df["eCook ID"].notna()
+                & df["eCook ID"].duplicated(keep=False),
+                [
+                    "eCook ID",
+                    "Record_ID",
+                    "Name",
+                    "LMD/Dealer",
+                    "Agent/DSA",
+                    "Handover Date",
+                ],
+            ].sort_values("eCook ID")
+
+            st.markdown("#### Duplicate eCook ID Preview")
+            if duplicate_ecook_rows.empty:
+                st.info("No duplicate eCook IDs were found.")
+            else:
+                st.caption(
+                    f"Showing up to 10 of {len(duplicate_ecook_rows):,} "
+                    "duplicate records."
+                )
+                st.dataframe(
+                    duplicate_ecook_rows.head(10),
+                    width="stretch",
+                    hide_index=True,
+                )
 
             # ====================================================
             # SALES TREND
@@ -719,7 +971,7 @@ if file_bytes is not None:
 
             st.dataframe(
                 filtered_df[safe_columns],
-                use_container_width=True,
+                width="stretch",
                 hide_index=True
             )
 
@@ -918,11 +1170,12 @@ if file_bytes is not None:
                             "Units Sold", ascending=True
                         )
                         st.caption("Top 10 agents for the selected companies")
-                        st.bar_chart(
-                            top_agent_chart.set_index("Agent_and_company")[
-                                "Units Sold"
-                            ],
+                        render_labeled_bar_chart(
+                            top_agent_chart,
+                            "Agent_and_company",
+                            "Units Sold",
                             horizontal=True,
+                            value_title="Units Sold",
                         )
 
                         chart_data = daily_agent_sales.assign(
@@ -1017,15 +1270,18 @@ if file_bytes is not None:
                             f"Sales in {month_names[selected_month]} {selected_year}",
                             f"{total_month_sales:,}",
                         )
-                        st.bar_chart(
+                        render_labeled_bar_chart(
                             monthly_agent_counts.assign(
                                 Agent_and_company=(
                                     monthly_agent_counts["Agent/DSA"]
                                     + " | "
                                     + monthly_agent_counts["LMD/Dealer"]
                                 )
-                            ).set_index("Agent_and_company")["Sales"],
+                            ),
+                            "Agent_and_company",
+                            "Sales",
                             horizontal=True,
+                            value_title="Sales",
                         )
 
                         preview_columns = [
