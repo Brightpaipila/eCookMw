@@ -1195,8 +1195,8 @@ if file_bytes is not None:
                 st.divider()
                 st.markdown("### Monthly sales explorer")
                 st.caption(
-                    "Choose a month and year to preview sales and download "
-                    "the matching records."
+                    "Choose a month or all months, and a year, to preview "
+                    "sales and download the matching records."
                 )
 
                 month_source = sold_agent_data.copy()
@@ -1213,9 +1213,15 @@ if file_bytes is not None:
                     month: pd.Timestamp(2000, month, 1).strftime("%B")
                     for month in range(1, 13)
                 }
-                month_options = sorted(
-                    month_source["Sale Month"].dropna().astype(int).unique()
-                )
+                month_options = [
+                    "All",
+                    *sorted(
+                        month_source["Sale Month"]
+                        .dropna()
+                        .astype(int)
+                        .unique()
+                    ),
+                ]
 
                 if years and month_options:
                     month_company_options = sorted(
@@ -1224,7 +1230,7 @@ if file_bytes is not None:
                     company_col, year_col, month_col = st.columns(3)
                     with company_col:
                         selected_month_company = st.selectbox(
-                            "Company / body",
+                            "Company",
                             ["All companies", *month_company_options],
                             key="agent_month_company",
                         )
@@ -1239,14 +1245,18 @@ if file_bytes is not None:
                         selected_month = st.selectbox(
                             "Month",
                             month_options,
-                            format_func=lambda value: month_names[value],
+                            format_func=lambda value: (
+                                value if value == "All" else month_names[value]
+                            ),
                             key="agent_month_choice",
                         )
 
-                    monthly_sales = month_source.loc[
-                        month_source["Sale Year"].eq(selected_year)
-                        & month_source["Sale Month"].eq(selected_month)
-                    ].copy()
+                    month_filter = month_source["Sale Year"].eq(selected_year)
+                    if selected_month != "All":
+                        month_filter &= month_source["Sale Month"].eq(
+                            selected_month
+                        )
+                    monthly_sales = month_source.loc[month_filter].copy()
                     if selected_month_company != "All companies":
                         monthly_sales = monthly_sales.loc[
                             monthly_sales["LMD/Dealer"].eq(
@@ -1255,7 +1265,7 @@ if file_bytes is not None:
                         ]
 
                     if monthly_sales.empty:
-                        st.info("No sales were recorded for that month.")
+                        st.info("No sales were recorded for the selected period.")
                     else:
                         monthly_agent_counts = (
                             monthly_sales.groupby(
@@ -1266,8 +1276,13 @@ if file_bytes is not None:
                             .sort_values("Sales", ascending=False)
                         )
                         total_month_sales = len(monthly_sales)
+                        month_label = (
+                            "All months"
+                            if selected_month == "All"
+                            else month_names[selected_month]
+                        )
                         st.metric(
-                            f"Sales in {month_names[selected_month]} {selected_year}",
+                            f"Sales in {month_label} {selected_year}",
                             f"{total_month_sales:,}",
                         )
                         render_labeled_bar_chart(
@@ -1317,12 +1332,17 @@ if file_bytes is not None:
                                 sheet_name="Agent Totals",
                                 index=False,
                             )
+                        month_file_suffix = (
+                            "all_months"
+                            if selected_month == "All"
+                            else f"{selected_month:02d}"
+                        )
                         st.download_button(
                             "Download monthly sales report",
                             data=monthly_export.getvalue(),
                             file_name=(
                                 f"sales_{selected_year}_"
-                                f"{selected_month:02d}.xlsx"
+                                f"{month_file_suffix}.xlsx"
                             ),
                             mime=EXCEL_MIME,
                             key="download_agent_month_report",
